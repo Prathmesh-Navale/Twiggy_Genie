@@ -1,0 +1,402 @@
+[
+  {
+    "intent_id": 1,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 2535.43,
+    "result_count": 21,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 2,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 292.92,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 3,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 310.43,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 4,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 213.43,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 5,
+    "success": false,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 295.93,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 6,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 298.51,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 7,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 283.84,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 8,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 252.84,
+    "result_count": 15,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 9,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 293.23,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 10,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 265.49,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 11,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 205.89,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 12,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 283.56,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 13,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 275.23,
+    "result_count": 23,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 14,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 238.51,
+    "result_count": 24,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 15,
+    "success": false,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 286.37,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 16,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 277.02,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 17,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 284.26,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 18,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 194.62,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 19,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 299.26,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 20,
+    "success": false,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 246.43,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 21,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 349.55,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 22,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 277.32,
+    "result_count": 15,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 23,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 294.14,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 24,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 260.79,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 25,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 214.04,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 26,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 298.41,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 27,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 278.77,
+    "result_count": 12,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 28,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 309.47,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 29,
+    "success": false,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 261.05,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 30,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 294.55,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 31,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 228.54,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 32,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 154.47,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 33,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 272.94,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 34,
+    "success": false,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 209.91,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 35,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 451.62,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 36,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 251.13,
+    "result_count": 20,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 37,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 287.56,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 38,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 250.98,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 39,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 206.26,
+    "result_count": 0,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  },
+  {
+    "intent_id": 40,
+    "success": true,
+    "allergen_violations": 0,
+    "dietary_violations": 0,
+    "latency_ms": 312.65,
+    "result_count": 25,
+    "token_usage": "unavailable",
+    "estimated_cost": "unavailable"
+  }
+]

@@ -1,0 +1,493 @@
+import hashlib
+import json
+import secrets
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+from fastapi import HTTPException
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload, selectinload
+
+from app.core.config import settings
+from app.guardrails import GuardrailError, GuardrailService
+from app.models import (
+    AuditLog,
+    Cart,
+    CartItem,
+    Dish,
+    DishAllergen,
+    Order,
+    OrderConfirmation,
+    OrderItem,
+    OrderStatus,
+    OrderStatusHistory,
+    Restaurant,
+    UserAllergen,
+    UserProfile,
+)
+from app.schemas import (
+    CartItemResult,
+    CartResult,
+    DishResult,
+    PreviewResult,
+    RestaurantResult,
+    SearchFilters,
+)
+from app.services.availability import restaurant_is_available
+from app.services.eta import delivery_eta_minutes, haversine_km
+from app.services.pricing import calculate_price
+
+
+def rupees(paise: int) -> int:
+    return paise // 100
+
+
+async def load_user_context(session: AsyncSession, user_id: UUID):
+    profile = (
+        await session.execute(
+            select(UserProfile)
+            .where(UserProfile.user_id == user_id)
+            .options(selectinload(UserProfile.allergens).joinedload(UserAllergen.allergen), selectinload(UserProfile.addresses))
+        )
+    ).scalar_one()
+    address = next((item for item in profile.addresses if item.is_default), profile.addresses[0] if profile.addresses else None)
+    allergens = {item.allergen.name for item in profile.allergens}
+    return profile, address, GuardrailService.normalize_allergens(list(allergens))
+
+
+def _dish_result(dish: Dish, eta: int | None = None) -> DishResult:
+    return DishResult(
+        id=dish.id,
+        restaurant_id=dish.restaurant_id,
+        name=dish.name,
+        veg_type=dish.veg_type,
+        jain_friendly=dish.jain_friendly,
+        spice_level=dish.spice_level,
+        allergens=[item.allergen.name for item in dish.allergens],
+        price=rupees(dish.price_paise),
+        prep_minutes=dish.prep_minutes,
+        rating=float(dish.rating),
+        eta_minutes=eta,
+    )
+
+
+async def search_restaurants(session: AsyncSession, user_id: UUID, filters: SearchFilters) -> list[RestaurantResult]:
+    profile, address, profile_allergens = await load_user_context(session, user_id)
+    diet = filters.dietary_preference or profile.dietary_preference
+    blocked = profile_allergens | GuardrailService.normalize_allergens(filters.allergens)
+    city = filters.city or profile.city
+    query = select(Restaurant).where(func.lower(Restaurant.city) == city.lower()).options(
+        selectinload(Restaurant.dishes).selectinload(Dish.allergens).joinedload(DishAllergen.allergen)
+    )
+    if filters.cuisine:
+        query = query.where(func.lower(Restaurant.cuisine) == filters.cuisine.lower())
+    if filters.min_rating is not None:
+        query = query.where(Restaurant.rating >= filters.min_rating)
+    if filters.text:
+        needle = f"%{filters.text.lower()}%"
+        query = query.where(or_(func.lower(Restaurant.name).like(needle), func.lower(Restaurant.cuisine).like(needle)))
+    restaurants = (await session.execute(query)).scalars().unique().all()
+    results: list[tuple[float, RestaurantResult]] = []
+    for restaurant in restaurants:
+        available = restaurant_is_available(restaurant)
+        if filters.available_only and not available:
+            continue
+        distance = None
+        if address and address.latitude is not None and address.longitude is not None:
+            distance = haversine_km(float(restaurant.latitude), float(restaurant.longitude), float(address.latitude), float(address.longitude))
+        matches: list[DishResult] = []
+        for dish in restaurant.dishes:
+            try:
+                GuardrailService.validate_dish(dish, diet, blocked)
+            except GuardrailError:
+                continue
+            price = rupees(dish.price_paise)
+            if filters.min_price is not None and price < filters.min_price:
+                continue
+            if filters.max_price is not None and price > filters.max_price:
+                continue
+            if filters.spice_level is not None and dish.spice_level < filters.spice_level:
+                continue
+            eta = delivery_eta_minutes(dish.prep_minutes, distance)
+            if filters.max_eta_minutes is not None and eta > filters.max_eta_minutes:
+                continue
+            matches.append(_dish_result(dish, eta))
+        if not matches:
+            continue
+        matches.sort(key=lambda d: (-(d.rating), d.price, d.eta_minutes or 999))
+        score = float(restaurant.rating) * 10 + float(matches[0].rating) * 5 - (distance or 0)
+        results.append(
+            (
+                score,
+                RestaurantResult(
+                    id=restaurant.id,
+                    name=restaurant.name,
+                    city=restaurant.city,
+                    cuisine=restaurant.cuisine,
+                    rating=float(restaurant.rating),
+                    open_hours=restaurant.open_hours,
+                    available=available,
+                    distance_km=round(distance, 2) if distance is not None else None,
+                    matching_dishes=matches[:5],
+                ),
+            )
+        )
+    results.sort(key=lambda item: -item[0])
+    return [item[1] for item in results[filters.offset : filters.offset + filters.limit]]
+
+
+async def get_menu(session: AsyncSession, user_id: UUID, restaurant_id: str, filters: SearchFilters) -> list[DishResult]:
+    profile, address, profile_allergens = await load_user_context(session, user_id)
+    restaurant = await session.get(Restaurant, restaurant_id)
+    if restaurant is None:
+        raise HTTPException(404, "Restaurant not found")
+    if restaurant.city.lower() != (filters.city or profile.city).lower():
+        raise HTTPException(400, "Restaurant is outside the delivery city")
+    dishes = (
+        await session.execute(
+            select(Dish).where(Dish.restaurant_id == restaurant_id).options(selectinload(Dish.allergens).joinedload(DishAllergen.allergen))
+        )
+    ).scalars().unique().all()
+    blocked = profile_allergens | GuardrailService.normalize_allergens(filters.allergens)
+    distance = None
+    if address and address.latitude is not None:
+        distance = haversine_km(float(restaurant.latitude), float(restaurant.longitude), float(address.latitude), float(address.longitude))
+    result = []
+    for dish in dishes:
+        try:
+            GuardrailService.validate_dish(dish, filters.dietary_preference or profile.dietary_preference, blocked)
+        except GuardrailError:
+            continue
+        price = rupees(dish.price_paise)
+        eta = delivery_eta_minutes(dish.prep_minutes, distance)
+        if filters.min_price is not None and price < filters.min_price or filters.max_price is not None and price > filters.max_price:
+            continue
+        if filters.spice_level is not None and dish.spice_level < filters.spice_level:
+            continue
+        if filters.max_eta_minutes is not None and eta > filters.max_eta_minutes:
+            continue
+        result.append(_dish_result(dish, eta))
+    return sorted(result, key=lambda d: (-d.rating, d.price, d.eta_minutes or 999))
+
+
+async def get_active_cart(session: AsyncSession, user_id: UUID, *, create: bool = True, lock: bool = False) -> Cart:
+    query = select(Cart).where(Cart.user_id == user_id, Cart.status == "ACTIVE").options(
+        selectinload(Cart.items).joinedload(CartItem.dish).selectinload(Dish.allergens).joinedload(DishAllergen.allergen),
+        selectinload(Cart.items).joinedload(CartItem.dish).joinedload(Dish.restaurant),
+    )
+    if lock:
+        query = query.with_for_update()
+    cart = (await session.execute(query)).scalars().unique().one_or_none()
+    if cart is None and create:
+        cart = Cart(user_id=user_id, items=[])
+        session.add(cart)
+        await session.flush()
+    if cart is None:
+        raise HTTPException(404, "Active cart not found")
+    return cart
+
+
+async def invalidate_confirmations(session: AsyncSession, cart_id: UUID) -> None:
+    await session.execute(delete(OrderConfirmation).where(OrderConfirmation.cart_id == cart_id, OrderConfirmation.used_at.is_(None)))
+
+
+async def mutate_cart(
+    session: AsyncSession,
+    user_id: UUID,
+    dish_id: str,
+    quantity: int,
+    *,
+    hard_budget_paise: int | None = None,
+    request_allergens: list[str] | None = None,
+) -> CartResult:
+    profile, _, profile_allergens = await load_user_context(session, user_id)
+    dish = (
+        await session.execute(
+            select(Dish).where(Dish.id == dish_id).options(joinedload(Dish.restaurant), selectinload(Dish.allergens).joinedload(DishAllergen.allergen))
+        )
+    ).scalars().unique().one_or_none()
+    if dish is None:
+        raise HTTPException(404, "Dish not found")
+    if not restaurant_is_available(dish.restaurant):
+        raise GuardrailError("RESTAURANT_CLOSED", "Restaurant is closed")
+    if dish.restaurant.city.lower() != profile.city.lower():
+        raise GuardrailError("CITY_MISMATCH", "Restaurant does not deliver to the profile city")
+    blocked = profile_allergens | GuardrailService.normalize_allergens(request_allergens or [])
+    GuardrailService.validate_dish(dish, profile.dietary_preference, blocked)
+    cart = await get_active_cart(session, user_id, lock=True)
+    if cart.restaurant_id and cart.restaurant_id != dish.restaurant_id:
+        raise GuardrailError("MULTI_RESTAURANT_CART", "A cart may contain items from one restaurant")
+    cart.restaurant_id = dish.restaurant_id
+    cart.hard_budget_paise = hard_budget_paise if hard_budget_paise is not None else cart.hard_budget_paise
+    if request_allergens:
+        constraints = dict(cart.active_constraints or {})
+        constraints["allergens"] = sorted(blocked)
+        cart.active_constraints = constraints
+    item = next((item for item in cart.items if item.dish_id == dish_id), None)
+    if item:
+        item.quantity += quantity
+        if item.quantity > 50:
+            raise GuardrailError("INVALID_QUANTITY", "Maximum quantity is 50")
+    else:
+        cart.items.append(CartItem(cart_id=cart.id, dish_id=dish.id, dish=dish, quantity=quantity, unit_price_paise=dish.price_paise))
+    cart.version += 1
+    await invalidate_confirmations(session, cart.id)
+    await session.flush()
+    cart = await get_active_cart(session, user_id, lock=True)
+    result = await serialize_cart(session, cart, user_id, validate=True)
+    GuardrailService.validate_budget(result.total * 100, cart.hard_budget_paise)
+    session.add(AuditLog(user_id=user_id, action="cart.add", resource_type="cart", resource_id=str(cart.id), metadata_json={"dish_id": dish_id, "quantity": quantity}))
+    await session.commit()
+    return result
+
+
+async def update_cart_item(session: AsyncSession, user_id: UUID, dish_id: str, quantity: int) -> CartResult:
+    cart = await get_active_cart(session, user_id, lock=True)
+    item = next((item for item in cart.items if item.dish_id == dish_id), None)
+    if item is None:
+        raise HTTPException(404, "Cart item not found")
+    item.quantity = quantity
+    cart.version += 1
+    await invalidate_confirmations(session, cart.id)
+    await session.flush()
+    result = await serialize_cart(session, cart, user_id, validate=True)
+    GuardrailService.validate_budget(result.total * 100, cart.hard_budget_paise)
+    await session.commit()
+    return result
+
+
+async def remove_cart_item(session: AsyncSession, user_id: UUID, dish_id: str) -> CartResult:
+    cart = await get_active_cart(session, user_id, lock=True)
+    item = next((item for item in cart.items if item.dish_id == dish_id), None)
+    if item is None:
+        raise HTTPException(404, "Cart item not found")
+    await session.delete(item)
+    cart.version += 1
+    await invalidate_confirmations(session, cart.id)
+    await session.flush()
+    await session.refresh(cart, ["items"])
+    if not cart.items:
+        cart.restaurant_id = None
+    result = await serialize_cart(session, cart, user_id, validate=True)
+    await session.commit()
+    return result
+
+
+async def clear_cart(session: AsyncSession, user_id: UUID) -> CartResult:
+    cart = await get_active_cart(session, user_id, lock=True)
+    await session.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
+    cart.restaurant_id = None
+    cart.version += 1
+    cart.hard_budget_paise = None
+    cart.active_constraints = {}
+    await invalidate_confirmations(session, cart.id)
+    await session.flush()
+    await session.refresh(cart, ["items"])
+    result = await serialize_cart(session, cart, user_id, validate=True)
+    await session.commit()
+    return result
+
+
+async def update_order_preferences(
+    session: AsyncSession,
+    user_id: UUID,
+    *,
+    hard_budget_paise: int | None = None,
+    allergens: list[str] | None = None,
+) -> CartResult:
+    cart = await get_active_cart(session, user_id, lock=True)
+    profile, _, profile_allergens = await load_user_context(session, user_id)
+    constraints = dict(cart.active_constraints or {})
+    if allergens is not None:
+        constraints["allergens"] = sorted(
+            profile_allergens | GuardrailService.normalize_allergens(allergens)
+        )
+    cart.active_constraints = constraints
+    cart.hard_budget_paise = hard_budget_paise
+    cart.version += 1
+    await invalidate_confirmations(session, cart.id)
+    result = await serialize_cart(session, cart, user_id, validate=True)
+    if result.validation_status != "valid":
+        await session.rollback()
+        raise GuardrailError("CONSTRAINT_CONFLICT", "; ".join(result.warnings))
+    await session.commit()
+    return result
+
+
+async def serialize_cart(session: AsyncSession, cart: Cart, user_id: UUID, *, validate: bool) -> CartResult:
+    profile, address, profile_allergens = await load_user_context(session, user_id)
+    active_allergens = GuardrailService.normalize_allergens((cart.active_constraints or {}).get("allergens", []))
+    blocked = profile_allergens | active_allergens
+    warnings: list[str] = []
+    valid = True
+    max_eta = None
+    items: list[CartItemResult] = []
+    for item in cart.items:
+        try:
+            if validate:
+                GuardrailService.validate_dish(item.dish, profile.dietary_preference, blocked)
+        except GuardrailError as exc:
+            valid = False
+            warnings.append(str(exc))
+        restaurant = item.dish.restaurant if item.dish.restaurant else await session.get(Restaurant, item.dish.restaurant_id)
+        if not restaurant_is_available(restaurant):
+            valid = False
+            warnings.append(f"{restaurant.name} is currently closed")
+        distance = None
+        if address and address.latitude is not None:
+            distance = haversine_km(float(restaurant.latitude), float(restaurant.longitude), float(address.latitude), float(address.longitude))
+        eta = delivery_eta_minutes(item.dish.prep_minutes, distance)
+        max_eta = max(max_eta or 0, eta)
+        items.append(CartItemResult(
+            id=item.id,
+            dish_id=item.dish_id,
+            dish_name=item.dish.name,
+            restaurant_id=item.dish.restaurant_id,
+            quantity=item.quantity,
+            unit_price=rupees(item.unit_price_paise),
+            line_total=rupees(item.unit_price_paise * item.quantity),
+            allergens=[value.allergen.name for value in item.dish.allergens],
+            veg_type=item.dish.veg_type,
+        ))
+    prices = calculate_price([(item.unit_price_paise, item.quantity) for item in cart.items])
+    if cart.hard_budget_paise is not None and prices.total > cart.hard_budget_paise:
+        valid = False
+        warnings.append("Cart exceeds the explicit hard budget")
+    return CartResult(
+        id=cart.id,
+        version=cart.version,
+        items=items,
+        subtotal=rupees(prices.subtotal),
+        service_fee=rupees(prices.service_fee),
+        delivery_fee=rupees(prices.delivery_fee),
+        tax=rupees(prices.tax),
+        total=rupees(prices.total),
+        hard_budget=rupees(cart.hard_budget_paise) if cart.hard_budget_paise is not None else None,
+        remaining_budget=rupees(cart.hard_budget_paise - prices.total) if cart.hard_budget_paise is not None else None,
+        estimated_delivery_minutes=max_eta,
+        validation_status="valid" if valid else "invalid",
+        warnings=sorted(set(warnings)),
+    )
+
+
+def cart_hash(cart: Cart, total_paise: int, address: dict, constraints: dict) -> str:
+    canonical = {
+        "cart_id": str(cart.id),
+        "version": cart.version,
+        "items": sorted((item.dish_id, item.quantity, item.unit_price_paise) for item in cart.items),
+        "total_paise": total_paise,
+        "address": address,
+        "constraints": constraints,
+    }
+    return hashlib.sha256(json.dumps(canonical, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
+
+
+async def preview_order(session: AsyncSession, user_id: UUID) -> PreviewResult:
+    cart = await get_active_cart(session, user_id, lock=True)
+    if not cart.items:
+        raise GuardrailError("EMPTY_CART", "Cannot preview an empty cart")
+    result = await serialize_cart(session, cart, user_id, validate=True)
+    if result.validation_status != "valid":
+        raise GuardrailError("CART_INVALID", "; ".join(result.warnings))
+    profile, address, _ = await load_user_context(session, user_id)
+    if address is None:
+        raise GuardrailError("ADDRESS_REQUIRED", "A delivery address is required")
+    address_data = {"id": str(address.id), "address": address.address, "city": address.city, "latitude": float(address.latitude) if address.latitude is not None else None, "longitude": float(address.longitude) if address.longitude is not None else None}
+    total_paise = result.total * 100
+    digest = cart_hash(cart, total_paise, address_data, cart.active_constraints or {})
+    await invalidate_confirmations(session, cart.id)
+    confirmation = OrderConfirmation(
+        id=secrets.token_urlsafe(32), user_id=user_id, cart_id=cart.id, cart_hash=digest,
+        total_paise=total_paise, address_snapshot=address_data, constraints_snapshot=cart.active_constraints or {},
+        expires_at=datetime.now(UTC) + timedelta(seconds=settings.confirmation_ttl_seconds), stage=1,
+    )
+    session.add(confirmation)
+    await session.commit()
+    return PreviewResult(cart=result, delivery_address=address_data, confirmation_id=confirmation.id, expires_at=confirmation.expires_at, additional_confirmation_required=total_paise > 200_000)
+
+
+async def create_high_value_confirmation(session: AsyncSession, user_id: UUID, primary_id: str) -> OrderConfirmation:
+    primary = await session.get(OrderConfirmation, primary_id)
+    primary_expiry = primary.expires_at.replace(tzinfo=UTC) if primary and primary.expires_at.tzinfo is None else (primary.expires_at if primary else None)
+    if primary is None or primary.user_id != user_id or primary.stage != 1 or primary.used_at is not None or primary_expiry <= datetime.now(UTC):
+        raise GuardrailError("INVALID_CONFIRMATION", "Primary confirmation is invalid or expired")
+    if primary.total_paise <= 200_000:
+        raise GuardrailError("HIGH_VALUE_NOT_REQUIRED", "Additional confirmation is only required above ₹2,000")
+    confirmation = OrderConfirmation(
+        id=secrets.token_urlsafe(32), user_id=user_id, cart_id=primary.cart_id, cart_hash=primary.cart_hash,
+        total_paise=primary.total_paise, address_snapshot=primary.address_snapshot,
+        constraints_snapshot=primary.constraints_snapshot, expires_at=primary.expires_at, stage=2,
+    )
+    session.add(confirmation)
+    await session.commit()
+    return confirmation
+
+
+async def place_order(session: AsyncSession, user_id: UUID, confirmation_id: str, idempotency_key: str, high_value_id: str | None = None) -> Order:
+    existing = (await session.execute(select(Order).where(Order.user_id == user_id, Order.idempotency_key == idempotency_key).options(selectinload(Order.items), selectinload(Order.history)))).scalar_one_or_none()
+    if existing:
+        return existing
+    confirmation = (await session.execute(select(OrderConfirmation).where(OrderConfirmation.id == confirmation_id).with_for_update())).scalar_one_or_none()
+    now = datetime.now(UTC)
+    if confirmation is None or confirmation.user_id != user_id or confirmation.stage != 1:
+        raise GuardrailError("INVALID_CONFIRMATION", "Confirmation does not belong to this user")
+    if confirmation.used_at is not None:
+        raise GuardrailError("CONFIRMATION_REPLAY", "Confirmation has already been used")
+    confirmation_expiry = confirmation.expires_at.replace(tzinfo=UTC) if confirmation.expires_at.tzinfo is None else confirmation.expires_at
+    if confirmation_expiry <= now:
+        raise GuardrailError("CONFIRMATION_EXPIRED", "Confirmation has expired")
+    cart = await get_active_cart(session, user_id, lock=True)
+    result = await serialize_cart(session, cart, user_id, validate=True)
+    if result.validation_status != "valid":
+        raise GuardrailError("CART_INVALID", "; ".join(result.warnings))
+    current_hash = cart_hash(cart, result.total * 100, confirmation.address_snapshot, cart.active_constraints or {})
+    if current_hash != confirmation.cart_hash or result.total * 100 != confirmation.total_paise:
+        raise GuardrailError("CART_CHANGED", "Cart changed after preview")
+    high_confirmation = None
+    if confirmation.total_paise > 200_000:
+        if not high_value_id:
+            raise GuardrailError("HIGH_VALUE_CONFIRMATION_REQUIRED", "A second confirmation is required above ₹2,000")
+        high_confirmation = (await session.execute(select(OrderConfirmation).where(OrderConfirmation.id == high_value_id).with_for_update())).scalar_one_or_none()
+        high_expiry = high_confirmation.expires_at.replace(tzinfo=UTC) if high_confirmation and high_confirmation.expires_at.tzinfo is None else (high_confirmation.expires_at if high_confirmation else None)
+        if high_confirmation is None or high_confirmation.user_id != user_id or high_confirmation.stage != 2 or high_confirmation.cart_hash != confirmation.cart_hash or high_confirmation.used_at is not None or high_expiry <= now:
+            raise GuardrailError("INVALID_HIGH_VALUE_CONFIRMATION", "High-value confirmation is invalid")
+    prices = calculate_price([(item.unit_price_paise, item.quantity) for item in cart.items])
+    eta = result.estimated_delivery_minutes or 30
+    order = Order(
+        user_id=user_id, restaurant_id=cart.restaurant_id, status=OrderStatus.PLACED,
+        subtotal_paise=prices.subtotal, fees_paise=prices.service_fee + prices.delivery_fee,
+        tax_paise=prices.tax, total_paise=prices.total, delivery_address=confirmation.address_snapshot,
+        estimated_delivery_at=now + timedelta(minutes=eta), idempotency_key=idempotency_key,
+    )
+    session.add(order)
+    await session.flush()
+    for item in cart.items:
+        session.add(OrderItem(order_id=order.id, dish_id=item.dish_id, dish_name=item.dish.name, quantity=item.quantity, unit_price_paise=item.unit_price_paise, allergen_snapshot=[x.allergen.name for x in item.dish.allergens], dietary_snapshot={"veg_type": item.dish.veg_type, "jain_friendly": item.dish.jain_friendly}))
+    session.add(OrderStatusHistory(order_id=order.id, status=OrderStatus.PLACED))
+    confirmation.used_at = now
+    if high_confirmation:
+        high_confirmation.used_at = now
+    cart.status = "ORDERED"
+    session.add(AuditLog(user_id=user_id, action="order.place", resource_type="order", resource_id=str(order.id), metadata_json={"total_paise": prices.total}))
+    await session.commit()
+    return await get_order(session, user_id, order.id)
+
+
+async def get_order(session: AsyncSession, user_id: UUID, order_id: UUID) -> Order:
+    order = (await session.execute(select(Order).where(Order.id == order_id, Order.user_id == user_id).options(selectinload(Order.items), selectinload(Order.history)))).scalar_one_or_none()
+    if order is None:
+        raise HTTPException(404, "Order not found")
+    return order
+
+
+async def cancel_order(session: AsyncSession, user_id: UUID, order_id: UUID) -> Order:
+    order = (await session.execute(select(Order).where(Order.id == order_id, Order.user_id == user_id).with_for_update())).scalar_one_or_none()
+    if order is None:
+        raise HTTPException(404, "Order not found")
+    if order.status not in {OrderStatus.PLACED, OrderStatus.ACCEPTED}:
+        raise GuardrailError("CANCELLATION_NOT_ALLOWED", "Orders can only be cancelled before preparation")
+    order.status = OrderStatus.CANCELLED
+    session.add(OrderStatusHistory(order_id=order.id, status=OrderStatus.CANCELLED))
+    await session.commit()
+    return await get_order(session, user_id, order.id)
