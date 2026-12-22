@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./icons";
 
 type RecognitionResult = { isFinal: boolean; 0: { transcript: string } };
 type Recognition = {
@@ -86,9 +87,8 @@ export function VoiceComposer({ disabled, onTranscript }: {
   }
 
   return <div className="voice-tools">
-    <p id="voice-privacy">Your browser may send microphone audio to its speech service. Twiggy Genie receives only the text you send.</p>
-    <div className="controls">
-      <label>Voice language <select value={language} disabled={active || disabled} onChange={event => setLanguage(event.target.value)}>
+    <div className="controls voice-controls">
+      <label><span className="sr-only">Voice language</span><select value={language} disabled={active || disabled} onChange={event => setLanguage(event.target.value)}>
         <option value="en-IN">English (India)</option>
         <option value="hi-IN">Hindi / Hinglish (India)</option>
       </select></label>
@@ -104,8 +104,9 @@ export function VoiceComposer({ disabled, onTranscript }: {
           setPhase("idle");
           setStatus("Recording cancelled.");
         }}>Cancel recording</button>
-      </> : <button type="button" className="secondary" aria-describedby="voice-privacy" disabled={disabled} onClick={start}>🎙 Use microphone</button>}
+      </> : <button type="button" className="secondary voice-trigger" aria-label="Use microphone" aria-describedby="voice-privacy" disabled={disabled} onClick={start}><Icon name="mic" /> <span>Use microphone</span></button>}
     </div>
+    <p id="voice-privacy">Your browser may send audio to its speech service. Genie receives the text you send.</p>
     <p role="status">{phase === "starting" ? "Starting microphone…" : phase === "listening" ? "Listening…" : phase === "stopping" ? "Stopping…" : status}</p>
   </div>;
 }

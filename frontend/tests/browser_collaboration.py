@@ -62,11 +62,12 @@ def voice_and_memory(browser):
     expect(preview).to_have_count(0)
     assert page.request.get(f"{API}/api/cart", headers=headers(page)).json()["items"] == []
     ask.fill(ask.input_value() + ".")
-    button(page, "Send", exact=True).click()
+    button(page, "Ask Genie to search", exact=True).click()
     expect(preview).to_be_visible()
     assert page.request.get(f"{API}/api/orders", headers=headers(page)).json() == []
+    button(page, "Close cart").click()
     ask.fill("Haan, confirm kar do")
-    button(page, "Send", exact=True).click()
+    button(page, "Ask Genie to search", exact=True).click()
     expect(page.get_by_text("use the confirmation button", exact=False)).to_be_visible()
     assert page.request.get(f"{API}/api/orders", headers=headers(page)).json() == []
 
@@ -80,7 +81,7 @@ def voice_and_memory(browser):
     button(page, "Use microphone").click()
     expect(page.get_by_text("Speech recognition is unavailable", exact=False)).to_be_visible()
     ask.fill("Remember that I like spicy food")
-    button(page, "Send", exact=True).click()
+    button(page, "Ask Genie to search", exact=True).click()
     expect(page.get_by_text("saved your preference for spicy food", exact=False)).to_be_visible()
     page.reload()
     button(page, "Preferences", exact=True).click()
