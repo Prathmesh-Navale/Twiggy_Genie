@@ -12,11 +12,13 @@ export type Cart = {
 };
 export type Preview = { cart: Cart; delivery_address: { address: string; city: string }; confirmation_id: string; expires_at: string; additional_confirmation_required: boolean };
 export type Order = { id: string; status: string; total: number; estimated_delivery_at: string; created_at: string; history: { status: string; changed_at: string }[] };
-export type Profile = { id: string; email: string; name: string; city: string; diet: Diet; allergens: string[]; budget: number | null; address: { address: string } | null };
-export type Constraints = { quantity?: number; hard_budget?: number; request_allergens?: string[]; dietary_preference?: Diet };
+export type Profile = { id: string; email: string; name: string; city: string; diet: Diet; allergens: string[]; budget: number | null; prefer_spicy: boolean | null; address: { address: string; city: string } | null };
+export type Constraints = { quantity?: number; hard_budget?: number; request_allergens?: string[]; dietary_preference?: Diet; max_eta_minutes?: number };
+export type ToolActivity = { name: string; status: "started" | "completed" | "rejected"; duration_ms?: number; summary: string };
+export type ChatTurn = { message: string; conversation_id?: string; request_id: string };
 export type ChatResult = {
-  conversation_id: string; message: string; tool_trace: { name: string; duration_ms: number; summary: string }[];
-  recommendations: Restaurant[]; order_id?: string; show_orders?: boolean; preview?: Preview; constraints?: Constraints;
+  conversation_id: string; message: string; tool_trace: ToolActivity[];
+  recommendations: Restaurant[]; order_id?: string; show_orders?: boolean; preview?: Preview; cart?: Cart; constraints?: Constraints;
 };
 
 export class ApiError extends Error {
@@ -49,6 +51,43 @@ export function send<T>(path: string, method: string, body?: object) {
 
 export function createDemoSession() {
   return send<{ token: string }>("/api/eval/token", "POST", { diet: "veg", allergens: [], city: "Bengaluru", budget: 600 });
+}
+
+export async function streamChat(
+  turn: ChatTurn,
+  onTool: (tool: ToolActivity) => void,
+  onText: (text: string) => void,
+): Promise<ChatResult> {
+  const response = await request("/api/genie/chat/stream", {
+    method: "POST", body: JSON.stringify(turn), headers: { Accept: "text/event-stream" },
+  });
+  const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
+  const interrupted = "The chat connection ended before Genie confirmed the result. Retry this turn to recover it.";
+  if (!reader) throw new Error(interrupted);
+  let buffer = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error(interrupted);
+      buffer += value;
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary >= 0) {
+        const frame = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        const data = frame.split("\n").find(line => line.startsWith("data: "));
+        if (data) {
+          const event = JSON.parse(data.slice(6));
+          if (frame.startsWith("event: error")) throw new Error(event.message);
+          if (event.type === "tool") onTool(event);
+          if (event.type === "text") onText(event.text);
+          if (event.type === "final") return event.result;
+        }
+        boundary = buffer.indexOf("\n\n");
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
 }
 
 export async function streamOrder(id: string, signal: AbortSignal, onStatus: (order: Order) => void) {

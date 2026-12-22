@@ -62,6 +62,7 @@ class UserProfile(Base):
     city: Mapped[str] = mapped_column(String(80), index=True)
     default_budget_paise: Mapped[int | None] = mapped_column(Integer)
     inferred_preferences: Mapped[dict] = mapped_column(JSON, default=dict)
+    prefer_spicy: Mapped[bool | None] = mapped_column(Boolean)
     preference_version: Mapped[int] = mapped_column(Integer, default=1)
     user: Mapped[User] = relationship(back_populates="profile")
     allergens: Mapped[list["UserAllergen"]] = relationship(cascade="all, delete-orphan")
@@ -241,6 +242,15 @@ class Message(Base):
     content: Mapped[str] = mapped_column(Text)
     tool_trace: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GenieTurn(Base):
+    __tablename__ = "genie_turns"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    request_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    input_conversation_id: Mapped[uuid.UUID | None]
+    message: Mapped[str] = mapped_column(Text)
+    response: Mapped[dict] = mapped_column(JSON)
 
 
 class UserPreference(Base):

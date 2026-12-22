@@ -2,8 +2,19 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, localTime, money, Order, send, streamOrder } from "@/services/api";
 
-const terminal = (status?: string) => status === "DELIVERED" || status === "CANCELLED";
+export const terminal = (status?: string) => status === "DELIVERED" || status === "CANCELLED";
 const label = (status: string) => status.replaceAll("_", " ").toLowerCase();
+
+export function OrderTimeline({ order, children }: { order: Order; children?: React.ReactNode }) {
+  return <article className="suggestion order-detail">
+    <h2>Order {order.id.slice(0, 8)}</h2>
+    <p role="status"><strong className="order-status">{label(order.status)}</strong> · {money(order.total)}</p>
+    {!terminal(order.status) && <p>Estimated delivery · {localTime(order.estimated_delivery_at)}</p>}
+    <h3>Status timeline</h3>
+    <ol>{order.history.map((entry, index) => <li key={index}><span className="order-status">{label(entry.status)}</span> · {localTime(entry.changed_at)}</li>)}</ol>
+    {children}
+  </article>;
+}
 
 export function Orders({ token, selected, select }: { token: string; selected: string; select: (id: string) => void }) {
   const cache = useQueryClient();
@@ -57,14 +68,9 @@ export function Orders({ token, selected, select }: { token: string; selected: s
       {list.data.map(item => <option key={item.id} value={item.id}>{localTime(item.created_at)} · {money(item.total)} · {item.id.slice(0, 8)}</option>)}
     </select></label>}
     {details.error && <p role="alert" className="error">{details.error.message}</p>}
-    {order && <article className="suggestion order-detail">
-      <h2>Order {order.id.slice(0, 8)}</h2>
-      <p role="status"><strong className="order-status">{label(order.status)}</strong> · {money(order.total)}</p>
-      {!terminal(order.status) && <p>Estimated delivery · {localTime(order.estimated_delivery_at)}</p>}
-      <h3>Status timeline</h3>
-      <ol>{order.history.map((entry, index) => <li key={index}><span className="order-status">{label(entry.status)}</span> · {localTime(entry.changed_at)}</li>)}</ol>
+    {order && <OrderTimeline order={order}>
       {["PLACED", "ACCEPTED"].includes(order.status) && <button className="secondary" disabled={cancelling} onClick={() => void cancel()}>Cancel order</button>}
       {error && <p role="alert" className="error">{error}</p>}
-    </article>}
+    </OrderTimeline>}
   </section>;
 }

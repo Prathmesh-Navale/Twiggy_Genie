@@ -45,6 +45,7 @@ export function CartPanel({ cart, budget, error, notice, busy, preview, second, 
       <ul>{preview.cart.items.map(item => <li key={item.dish_id}>{item.quantity} × {item.dish_name} · {money(item.line_total)}</li>)}</ul>
       <p><strong>Deliver to</strong><br />{preview.delivery_address.address}<br />{preview.delivery_address.city}</p>
       <Totals cart={preview.cart} />
+      {preview.cart.estimated_delivery_minutes != null && <p>Estimated delivery · {preview.cart.estimated_delivery_minutes} min</p>}
       {second && <p className="warning">Orders above ₹2,000 require a second confirmation.</p>}
       <button className="primary" disabled={busy} onClick={confirm}>
         {second ? "Confirm high-value order" : preview.additional_confirmation_required ? "Approve preview and continue" : "Confirm simulated order"}

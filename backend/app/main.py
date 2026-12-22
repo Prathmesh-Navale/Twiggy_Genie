@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from app.api.auth import router as auth_router
 from app.api.commerce import router as commerce_router
 from app.api.genie import router as genie_router
+from app.api.groups import router as groups_router
 from app.core.config import settings
 from app.guardrails import GuardrailError
 from app.mcp import mcp_app
@@ -38,6 +39,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(commerce_router)
 app.include_router(genie_router)
+app.include_router(groups_router)
 
 
 @app.middleware("http")

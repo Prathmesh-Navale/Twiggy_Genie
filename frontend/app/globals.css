@@ -81,3 +81,5 @@ p { margin: 8px 0; }
   .main { order: 2; }
   .content { padding: 16px; }
 }
+.voice-tools { margin: 0 clamp(18px, 3vw, 48px) 12px; font-size: .875rem; }
+.voice-tools p { margin: 6px 0; }

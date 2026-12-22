@@ -49,6 +49,7 @@ class ProfileResponse(ApiModel):
     diet: Diet
     allergens: list[str]
     budget: int | None
+    prefer_spicy: bool | None = None
     address: dict[str, Any] | None
 
 
@@ -58,6 +59,7 @@ class ProfileUpdate(ApiModel):
     diet: Diet | None = None
     allergens: list[str] | None = Field(None, max_length=20)
     budget: int | None = Field(None, ge=0, le=100000)
+    prefer_spicy: bool | None = None
     address: str | None = Field(None, min_length=5, max_length=500)
     latitude: float | None = Field(None, ge=-90, le=90)
     longitude: float | None = Field(None, ge=-180, le=180)
@@ -87,6 +89,7 @@ class CartAddRequest(ApiModel):
     hard_budget: int | None = Field(None, ge=0, le=100000)
     request_allergens: list[str] = Field(default_factory=list, max_length=20)
     dietary_preference: Diet | None = None
+    max_eta_minutes: int | None = Field(None, ge=1, le=300)
 
 
 class CartUpdateRequest(ApiModel):
@@ -173,6 +176,7 @@ class OrderResult(ApiModel):
 
 class ChatRequest(ApiModel):
     conversation_id: UUID | None = None
+    request_id: UUID | None = None
     message: str = Field(min_length=1, max_length=2000)
 
 
@@ -184,7 +188,9 @@ class ChatResponse(ApiModel):
     asks_confirmation: bool = False
     asks_clarification: bool = False
     preview: PreviewResult | None = None
+    cart: CartResult | None = None
     order_id: UUID | None = None
+    order_status: OrderStatus | None = None
     show_orders: bool = False
     constraints: dict[str, Any] = Field(default_factory=dict)
     provider_used: str = "deterministic"

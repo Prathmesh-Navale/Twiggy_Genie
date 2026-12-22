@@ -2,13 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { FormEvent, useState } from "react";
 import { api, Dish, money, Restaurant } from "@/services/api";
 
-export function DishList({ dishes, busy, add }: { dishes: Dish[]; busy: boolean; add: (id: string) => void }) {
+export function DishList({ dishes, busy, add, addLabel = "Add to Cart" }: { dishes: Dish[]; busy: boolean; add: (id: string) => void; addLabel?: string }) {
   return <ul className="dish-list">{dishes.map(dish => <li className="dish" key={dish.id}>
     <div><strong>{dish.name}</strong><div>{money(dish.price)} · {dish.eta_minutes ?? dish.prep_minutes} min {dish.eta_minutes == null ? "prep" : "ETA"}</div>
       <small>{dish.veg_type}{dish.jain_friendly ? " · Jain-friendly" : ""} · Spice {dish.spice_level}/5</small>
       <small>Listed allergens: {dish.allergens.join(", ") || "none listed"}</small>
     </div>
-    <button className="secondary" disabled={busy} onClick={() => add(dish.id)}>Add to Cart<span className="sr-only"> · {dish.name}</span></button>
+    <button className="secondary" disabled={busy} onClick={() => add(dish.id)}>{addLabel}<span className="sr-only"> · {dish.name}</span></button>
   </li>)}</ul>;
 }
 

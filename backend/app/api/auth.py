@@ -104,7 +104,7 @@ async def profile_response(session: AsyncSession, user: User) -> ProfileResponse
     address = next((x for x in profile.addresses if x.is_default), None)
     return ProfileResponse(
         id=user.id, email=user.email, name=profile.name, city=profile.city, diet=profile.dietary_preference,
-        allergens=[x.allergen.name for x in profile.allergens],
+        allergens=[x.allergen.name for x in profile.allergens], prefer_spicy=profile.prefer_spicy,
         budget=profile.default_budget_paise // 100 if profile.default_budget_paise is not None else None,
         address={"id": str(address.id), "address": address.address, "city": address.city, "latitude": float(address.latitude) if address and address.latitude is not None else None, "longitude": float(address.longitude) if address and address.longitude is not None else None} if address else None,
     )
@@ -120,18 +120,22 @@ async def update_profile(request: ProfileUpdate, user: User = Depends(get_curren
     await lock_user(session, user.id)
     profile = (await session.execute(select(UserProfile).where(UserProfile.user_id == user.id).options(selectinload(UserProfile.addresses)))).scalar_one()
     changes = request.model_dump(exclude_unset=True)
+    if any(changes.get(key, True) is None for key in ("name", "city", "address")):
+        raise HTTPException(422, "Name, city and address cannot be null")
     if "name" in changes:
         profile.name = changes["name"]
     if "city" in changes:
         profile.city = changes["city"]
     if "diet" in changes:
-        profile.dietary_preference = changes["diet"]
+        profile.dietary_preference = changes["diet"] or "nonveg"
     if "budget" in changes:
         profile.default_budget_paise = changes["budget"] * 100 if changes["budget"] is not None else None
     if "allergens" in changes:
         await session.execute(delete(UserAllergen).where(UserAllergen.user_id == user.id))
-        for allergen in await ensure_allergens(session, changes["allergens"]):
+        for allergen in await ensure_allergens(session, changes["allergens"] or []):
             session.add(UserAllergen(user_id=user.id, allergen_id=allergen.id))
+    if "prefer_spicy" in changes:
+        profile.prefer_spicy = changes["prefer_spicy"]
     address = next((x for x in profile.addresses if x.is_default), None)
     if any(k in changes for k in ("address", "latitude", "longitude", "city")):
         if address is None:

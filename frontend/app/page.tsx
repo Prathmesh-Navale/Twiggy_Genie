@@ -1,13 +1,15 @@
 "use client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, Cart, ChatResult, Constraints, createDemoSession, Order, Preview, Profile, send } from "@/services/api";
+import { api, ApiError, Cart, ChatResult, ChatTurn, Constraints, createDemoSession, Order, Preview, Profile, send, streamChat, ToolActivity } from "@/services/api";
 import { CartPanel } from "./cart";
 import { Account, Preferences } from "./profile";
 import { Discover, DishList } from "./discover";
 import { Orders } from "./orders";
+import { VoiceComposer } from "./voice";
+import { Groups, hasGroupInvite } from "./groups";
 
-const screens = ["Ask Genie", "Discover", "Orders", "Preferences"] as const;
+const screens = ["Ask Genie", "Discover", "Group orders", "Orders", "Preferences"] as const;
 type Screen = typeof screens[number];
 const prompts = ["Spicy veg food under ₹300", "Jain lunch near me", "South Indian under ₹400", "Track my latest order"];
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -20,6 +22,9 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const [turns, setTurns] = useState<{ text: string; answer: ChatResult }[]>([]);
   const [chatError, setChatError] = useState("");
+  const [retry, setRetry] = useState<ChatTurn | null>(null);
+  const [live, setLive] = useState<{ message: string; text: string; tools: ToolActivity[] } | null>(null);
+  const conversation = useRef<string>(undefined);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const [cartError, setCartError] = useState("");
@@ -40,21 +45,37 @@ export default function Home() {
     setTurns([]);
     setMessage("");
     setChatError("");
+    setRetry(null);
+    setLive(null);
+    conversation.current = undefined;
+    sessionStorage.removeItem("twiggy_chat_turn");
+    sessionStorage.removeItem("twiggy_conversation");
     setSelectedOrder("");
     setCartError("");
     setNotice("");
     setPreview(null);
     setSecond(false);
-    setScreen("Ask Genie");
+    setScreen(next && hasGroupInvite() ? "Group orders" : "Ask Genie");
   }
 
   const [startError, setStartError] = useState("");
   useEffect(() => {
+    const openInvite = () => {
+      if (hasGroupInvite()) setScreen("Group orders");
+    };
+    window.addEventListener("hashchange", openInvite);
+    return () => window.removeEventListener("hashchange", openInvite);
+  }, []);
+  useEffect(() => {
     if (started.current) return;
     started.current = true;
+    if (hasGroupInvite()) setScreen("Group orders");
     const existing = localStorage.getItem("twiggy_token");
     if (existing) {
       setToken(existing);
+      conversation.current = sessionStorage.getItem("twiggy_conversation") ?? undefined;
+      const saved = sessionStorage.getItem("twiggy_chat_turn");
+      if (saved) setRetry(JSON.parse(saved));
       setInitializing(false);
     } else {
       createDemoSession().then(({ token }) => {
@@ -170,17 +191,43 @@ export default function Home() {
     });
   }
 
-  async function submit(text = message) {
-    if (!text.trim() || busy) return;
+  async function submit(text = message, retrying = false) {
+    if (busy || pending.current || (!retrying && (!text.trim() || retry))) return;
+    const turn = retrying ? retry : {
+      message: text.trim(), conversation_id: conversation.current, request_id: crypto.randomUUID(),
+    };
+    if (!turn) return;
     await action(async () => {
-      const answer = await send<ChatResult>("/api/genie/chat", "POST", {
-        message: text.trim(), conversation_id: turns.at(-1)?.answer.conversation_id,
-      });
-      setMessage("");
-      setTurns(current => [...current, { text, answer }]);
-      if (answer.preview) acceptPreview(answer.preview);
-      else await cart.refetch();
-      if (answer.show_orders) openOrder(answer.order_id);
+      sessionStorage.setItem("twiggy_chat_turn", JSON.stringify(turn));
+      setLive({ message: turn.message, text: "", tools: [] });
+      try {
+        const answer = await streamChat(turn, tool => setLive(current => {
+          if (!current) return current;
+          const tools = [...current.tools];
+          const i = tools.findLastIndex(entry => entry.name === tool.name && entry.status === "started");
+          if (tool.status !== "started" && i >= 0) tools[i] = tool;
+          else tools.push(tool);
+          return { ...current, tools };
+        }), text => setLive(current => current && { ...current, text }));
+        conversation.current = answer.conversation_id;
+        sessionStorage.setItem("twiggy_conversation", answer.conversation_id);
+        sessionStorage.removeItem("twiggy_chat_turn");
+        setRetry(null);
+        setMessage("");
+        setTurns(current => [...current, { text: turn.message, answer }]);
+        void queryClient.invalidateQueries({ queryKey: ["profile", token] });
+        if (answer.preview) acceptPreview(answer.preview);
+        else if (answer.cart) queryClient.setQueryData(["cart", token], answer.cart);
+        else await cart.refetch();
+        if (answer.show_orders) openOrder(answer.order_id);
+      } catch (error) {
+        setRetry(turn);
+        invalidatePreview("");
+        await cart.refetch();
+        throw error;
+      } finally {
+        setLive(null);
+      }
     }, setChatError);
   }
 
@@ -210,7 +257,7 @@ export default function Home() {
         <div className="chat">
           <article className="hero">
             <h1>What are you craving?</h1>
-            <div className="suggestions">{prompts.map(prompt => <button className="suggestion" key={prompt} disabled={busy} onClick={() => submit(prompt)}>{prompt}</button>)}</div>
+            <div className="suggestions">{prompts.map(prompt => <button className="suggestion" key={prompt} disabled={busy || !!retry} onClick={() => submit(prompt)}>{prompt}</button>)}</div>
           </article>
           {turns.map(({ text, answer }, index) => <section className="trace" key={index}>
             <p className="chat-user">{text}</p><p><strong>{answer.message}</strong></p>
@@ -222,17 +269,27 @@ export default function Home() {
               {answer.tool_trace.map((entry, i) => <p className="trace-row" key={i}>{entry.name} · {entry.duration_ms} ms · {entry.summary}</p>)}
             </details>}
           </section>)}
+          {live && <section className="trace" aria-label="Current Genie turn">
+            <p className="chat-user">{live.message}</p>
+            <div role="status">
+              {live.text && <p><strong>{live.text}</strong></p>}
+              {live.tools.map((tool, i) => <p className="trace-row" key={i}>{tool.name} · {tool.summary}</p>)}
+            </div>
+          </section>}
           {chatError && <p className="error" role="alert">{chatError}</p>}
+          {retry && !busy && <button className="secondary" onClick={() => void submit(retry.message, true)}>Retry interrupted turn</button>}
         </div>
+        <VoiceComposer disabled={busy || !!retry} onTranscript={text => setMessage(current => [current, text].filter(Boolean).join(" ").slice(0, 2000))} />
         <form className="composer" onSubmit={event => { event.preventDefault(); void submit(); }}>
-          <input aria-label="Ask Genie" placeholder="Try spicy veg under ₹300" value={message} maxLength={2000} onChange={event => setMessage(event.target.value)} />
-          <button className="primary" disabled={busy}>{busy ? "Working…" : "Send"}</button>
+          <input aria-label="Ask Genie" placeholder="Try spicy veg under ₹300" value={message} disabled={busy || !!retry} maxLength={2000} onChange={event => setMessage(event.target.value)} />
+          <button className="primary" disabled={busy || !!retry}>{busy ? "Working…" : "Send"}</button>
         </form>
       </>}
       {screen === "Discover" && <Discover token={token} busy={busy} add={add} />}
+      {screen === "Group orders" && <Groups token={token} profile={profile.data} />}
       {screen === "Orders" && <Orders token={token} selected={selectedOrder} select={setSelectedOrder} />}
       {screen === "Preferences" && <section className="content">
-        {profile.data ? <Preferences key={profile.data.id} profile={profile.data} busy={busy} onSaved={next => {
+        {profile.data ? <Preferences profile={profile.data} busy={busy} onSaved={next => {
           queryClient.setQueryData(["profile", token], next);
           void queryClient.invalidateQueries({ queryKey: ["catalog", token] });
           void cart.refetch();

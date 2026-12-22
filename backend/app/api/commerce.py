@@ -62,7 +62,7 @@ async def view_cart(user: User = Depends(get_current_user), session: AsyncSessio
 
 @router.post("/cart/items", response_model=CartResult)
 async def add_item(request: CartAddRequest, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
-    return await commerce.mutate_cart(session, user.id, request.dish_id, request.quantity, hard_budget_paise=request.hard_budget * 100 if request.hard_budget is not None else None, request_allergens=request.request_allergens, dietary_preference=request.dietary_preference)
+    return await commerce.mutate_cart(session, user.id, request.dish_id, request.quantity, hard_budget_paise=request.hard_budget * 100 if request.hard_budget is not None else None, request_allergens=request.request_allergens, dietary_preference=request.dietary_preference, max_eta_minutes=request.max_eta_minutes)
 
 
 @router.patch("/cart/items/{dish_id}", response_model=CartResult)

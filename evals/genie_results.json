@@ -3,31 +3,28 @@
     "intent_id": 1,
     "failures": [],
     "tools": [
-      "update_order_preferences",
+      "view_cart",
       "search_restaurants",
-      "add_to_cart",
-      "preview_order"
+      "prepare_order"
     ],
     "providers": [
-      "deterministic",
-      "deterministic",
       "deterministic"
     ],
-    "latency_ms": 350.04,
-    "dish_count": 22,
+    "latency_ms": 171.11,
+    "dish_count": 1,
     "allergen_violations": 0,
     "dietary_violations": 0,
     "preview_total": 195.0,
-    "response": "My top match is Pav Bhaji (Special) from Urban Junction 109 at ₹138.00 each. Choose a dish to add it.",
+    "response": "Prepared 1 × Pav Bhaji (Special) from Urban Junction 109. Your total is ₹195.00, with an estimated delivery time of 25 minutes. Review the preview to confirm.",
     "success": true
   },
   {
     "intent_id": 2,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants",
       "add_to_cart",
+      "update_order_preferences",
       "preview_order"
     ],
     "providers": [
@@ -35,7 +32,7 @@
       "deterministic",
       "deterministic"
     ],
-    "latency_ms": 276.47,
+    "latency_ms": 237.42,
     "dish_count": 25,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -52,7 +49,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 63.83,
+    "latency_ms": 114.4,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -67,7 +64,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 22.08,
+    "latency_ms": 162.56,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -81,17 +78,18 @@
       "No matching recommendations"
     ],
     "tools": [
+      "view_cart",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 42.34,
+    "latency_ms": 129.68,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
     "preview_total": null,
-    "response": "I couldn’t find a match within your constraints. Is there another dish or cuisine you’d like to try?",
+    "response": "I couldn’t find an available match that meets diet and allergen restrictions.",
     "success": false
   },
   {
@@ -100,26 +98,27 @@
       "No matching recommendations"
     ],
     "tools": [
+      "view_cart",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 124.42,
+    "latency_ms": 286.17,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
     "preview_total": null,
-    "response": "I couldn’t find a match within your constraints. Is there another dish or cuisine you’d like to try?",
+    "response": "I couldn’t find an available match that meets diet and allergen restrictions.",
     "success": false
   },
   {
     "intent_id": 7,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants",
       "add_to_cart",
+      "update_order_preferences",
       "preview_order"
     ],
     "providers": [
@@ -127,7 +126,7 @@
       "deterministic",
       "deterministic"
     ],
-    "latency_ms": 372.99,
+    "latency_ms": 171.96,
     "dish_count": 25,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -148,7 +147,7 @@
       "deterministic",
       "deterministic"
     ],
-    "latency_ms": 231.57,
+    "latency_ms": 117.33,
     "dish_count": 15,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -160,13 +159,12 @@
     "intent_id": 9,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 122.89,
+    "latency_ms": 48.8,
     "dish_count": 25,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -178,13 +176,12 @@
     "intent_id": 10,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 71.57,
+    "latency_ms": 21.54,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -201,7 +198,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 54.65,
+    "latency_ms": 56.37,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -218,7 +215,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 80.96,
+    "latency_ms": 155.57,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -232,13 +229,12 @@
       "No matching recommendations"
     ],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 99.74,
+    "latency_ms": 48.78,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -250,9 +246,9 @@
     "intent_id": 14,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants",
       "add_to_cart",
+      "update_order_preferences",
       "preview_order"
     ],
     "providers": [
@@ -260,7 +256,7 @@
       "deterministic",
       "deterministic"
     ],
-    "latency_ms": 485.35,
+    "latency_ms": 188.28,
     "dish_count": 24,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -279,7 +275,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 43.41,
+    "latency_ms": 24.35,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -291,13 +287,12 @@
     "intent_id": 16,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 148.58,
+    "latency_ms": 37.11,
     "dish_count": 25,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -309,13 +304,12 @@
     "intent_id": 17,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 76.35,
+    "latency_ms": 35.02,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -332,7 +326,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 65.18,
+    "latency_ms": 37.97,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -349,7 +343,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 73.36,
+    "latency_ms": 56.83,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -363,13 +357,12 @@
       "No matching recommendations"
     ],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 97.27,
+    "latency_ms": 23.55,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -381,9 +374,9 @@
     "intent_id": 21,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants",
       "add_to_cart",
+      "update_order_preferences",
       "preview_order"
     ],
     "providers": [
@@ -391,7 +384,7 @@
       "deterministic",
       "deterministic"
     ],
-    "latency_ms": 338.83,
+    "latency_ms": 152.24,
     "dish_count": 23,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -412,7 +405,7 @@
       "deterministic",
       "deterministic"
     ],
-    "latency_ms": 193.46,
+    "latency_ms": 223.47,
     "dish_count": 14,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -424,13 +417,12 @@
     "intent_id": 23,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 153.87,
+    "latency_ms": 121.81,
     "dish_count": 25,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -442,13 +434,12 @@
     "intent_id": 24,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 133.02,
+    "latency_ms": 122.64,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -465,7 +456,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 70.15,
+    "latency_ms": 138.06,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -482,7 +473,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 79.91,
+    "latency_ms": 434.31,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -496,13 +487,12 @@
       "No matching recommendations"
     ],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 114.4,
+    "latency_ms": 145.79,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -514,9 +504,9 @@
     "intent_id": 28,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants",
       "add_to_cart",
+      "update_order_preferences",
       "preview_order"
     ],
     "providers": [
@@ -524,7 +514,7 @@
       "deterministic",
       "deterministic"
     ],
-    "latency_ms": 356.55,
+    "latency_ms": 483.52,
     "dish_count": 23,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -543,7 +533,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 44.24,
+    "latency_ms": 115.46,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -555,13 +545,12 @@
     "intent_id": 30,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 139.9,
+    "latency_ms": 186.38,
     "dish_count": 25,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -573,13 +562,12 @@
     "intent_id": 31,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 113.88,
+    "latency_ms": 85.1,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -596,7 +584,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 87.01,
+    "latency_ms": 287.18,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -613,7 +601,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 111.58,
+    "latency_ms": 183.65,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -627,13 +615,12 @@
       "No matching recommendations"
     ],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 126.51,
+    "latency_ms": 89.19,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -645,9 +632,9 @@
     "intent_id": 35,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants",
       "add_to_cart",
+      "update_order_preferences",
       "preview_order"
     ],
     "providers": [
@@ -655,7 +642,7 @@
       "deterministic",
       "deterministic"
     ],
-    "latency_ms": 336.94,
+    "latency_ms": 508.9,
     "dish_count": 24,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -676,7 +663,7 @@
       "deterministic",
       "deterministic"
     ],
-    "latency_ms": 211.59,
+    "latency_ms": 633.53,
     "dish_count": 19,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -688,13 +675,12 @@
     "intent_id": 37,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 107.38,
+    "latency_ms": 137.07,
     "dish_count": 25,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -706,13 +692,12 @@
     "intent_id": 38,
     "failures": [],
     "tools": [
-      "update_order_preferences",
       "search_restaurants"
     ],
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 126.96,
+    "latency_ms": 116.7,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -729,7 +714,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 44.35,
+    "latency_ms": 271.77,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
@@ -746,7 +731,7 @@
     "providers": [
       "deterministic"
     ],
-    "latency_ms": 93.13,
+    "latency_ms": 155.59,
     "dish_count": 0,
     "allergen_violations": 0,
     "dietary_violations": 0,
