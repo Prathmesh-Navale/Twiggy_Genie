@@ -11,7 +11,7 @@ from sqlalchemy.orm import selectinload
 from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.security import decode_access_token
-from app.models import Order
+from app.models import Diet, Order, User
 from app.schemas import SearchFilters
 from app.services import commerce
 
@@ -22,6 +22,10 @@ class TwiggyTokenVerifier:
             payload = decode_access_token(token)
         except Exception:
             return None
+        async with SessionLocal() as session:
+            user = await session.get(User, UUID(payload["sub"]))
+            if user is None or not user.is_active:
+                return None
         return AccessToken(
             token=token,
             client_id="twiggy-client",
@@ -78,6 +82,8 @@ async def search_restaurants(
     max_eta_minutes: int | None = None,
     text: str | None = None,
     limit: int = 10,
+    order_quantity: int | None = None,
+    max_spice_level: int | None = None,
 ) -> dict[str, Any]:
     """All monetary inputs are whole Indian rupees; hard constraints are never relaxed."""
     user_id = authenticated_user_id()
@@ -85,6 +91,7 @@ async def search_restaurants(
         cuisine=cuisine, dietary_preference=dietary_preference, max_price=budget,
         allergens=allergens or [], min_rating=min_rating, city=location,
         spice_level=spice_level, max_eta_minutes=max_eta_minutes, text=text, limit=limit,
+        order_quantity=order_quantity, max_spice_level=max_spice_level,
     )
     async with SessionLocal() as session:
         results = await commerce.search_restaurants(session, user_id, filters)
@@ -99,26 +106,26 @@ async def get_menu(
     max_price: int | None = None,
     spice_level: int | None = None,
     max_eta_minutes: int | None = None,
+    max_spice_level: int | None = None,
 ) -> dict[str, Any]:
     user_id = authenticated_user_id()
-    filters = SearchFilters(dietary_preference=dietary_preference, allergens=allergens or [], max_price=max_price, spice_level=spice_level, max_eta_minutes=max_eta_minutes)
+    filters = SearchFilters(dietary_preference=dietary_preference, allergens=allergens or [], max_price=max_price, spice_level=spice_level, max_eta_minutes=max_eta_minutes, max_spice_level=max_spice_level)
     async with SessionLocal() as session:
         dishes = await commerce.get_menu(session, user_id, restaurant_id, filters)
     return {"restaurant_id": restaurant_id, "dishes": [dump(item) for item in dishes], "count": len(dishes)}
 
 
 @mcp_server.tool(description="Safely add a dish to the authenticated user's cart after deterministic validation.", structured_output=True)
-async def add_to_cart(dish_id: str, quantity: int = 1, hard_budget: int | None = None, request_allergens: list[str] | None = None) -> dict[str, Any]:
+async def add_to_cart(dish_id: str, quantity: int = 1, hard_budget: int | None = None, request_allergens: list[str] | None = None, dietary_preference: Diet | None = None) -> dict[str, Any]:
     async with SessionLocal() as session:
-        result = await commerce.mutate_cart(session, authenticated_user_id(), dish_id, quantity, hard_budget_paise=hard_budget * 100 if hard_budget is not None else None, request_allergens=request_allergens)
+        result = await commerce.mutate_cart(session, authenticated_user_id(), dish_id, quantity, hard_budget_paise=hard_budget * 100 if hard_budget is not None else None, request_allergens=request_allergens, dietary_preference=dietary_preference)
     return {"cart": dump(result), "validation": {"valid": True}}
 
 
 @mcp_server.tool(description="View the authoritative cart, fees, total, ETA, active budget, and validation warnings.", structured_output=True)
 async def view_cart() -> dict[str, Any]:
     async with SessionLocal() as session:
-        cart = await commerce.get_active_cart(session, authenticated_user_id())
-        result = await commerce.serialize_cart(session, cart, authenticated_user_id(), validate=True)
+        result = await commerce.view_cart(session, authenticated_user_id())
     return {"cart": dump(result)}
 
 
@@ -164,6 +171,20 @@ async def remove_from_cart(dish_id: str) -> dict[str, Any]:
     return {"cart": dump(result)}
 
 
+@mcp_server.tool(description="Atomically replace a cart dish with another from the same restaurant, preserving quantity and order constraints.", structured_output=True)
+async def swap_cart_item(
+    dish_id: str, replacement_id: str, hard_budget: int | None = None,
+    request_allergens: list[str] | None = None, dietary_preference: Diet | None = None,
+) -> dict[str, Any]:
+    async with SessionLocal() as session:
+        result = await commerce.mutate_cart(
+            session, authenticated_user_id(), replacement_id, 1,
+            replace_dish_id=dish_id, hard_budget_paise=hard_budget * 100 if hard_budget is not None else None,
+            request_allergens=request_allergens, dietary_preference=dietary_preference,
+        )
+    return {"cart": dump(result)}
+
+
 @mcp_server.tool(description="Clear all items and active ordering constraints from the cart.", structured_output=True)
 async def clear_cart() -> dict[str, Any]:
     async with SessionLocal() as session:
@@ -191,13 +212,15 @@ async def get_order_history(limit: int = 20) -> dict[str, Any]:
 async def update_order_preferences(
     hard_budget: int | None = None,
     allergens: list[str] | None = None,
+    dietary_preference: Diet | None = None,
+    retain_constraints: bool = False,
 ) -> dict[str, Any]:
     async with SessionLocal() as session:
         result = await commerce.update_order_preferences(
             session,
             authenticated_user_id(),
             hard_budget_paise=hard_budget * 100 if hard_budget is not None else None,
-            allergens=allergens,
+            allergens=allergens, dietary_preference=dietary_preference, retain_constraints=retain_constraints,
         )
     return {"cart": dump(result)}
 
@@ -211,7 +234,7 @@ async def confirm_high_value_order(primary_confirmation_id: str) -> dict[str, An
 
 def order_to_dict(order: Order) -> dict[str, Any]:
     return {
-        "id": str(order.id), "status": order.status.value, "total": order.total_paise // 100,
+        "id": str(order.id), "status": order.status.value, "total": commerce.rupees(order.total_paise),
         "estimated_delivery_at": order.estimated_delivery_at.isoformat(),
         "history": [{"status": item.status.value, "changed_at": item.changed_at.isoformat()} for item in sorted(order.history, key=lambda x: x.changed_at)],
     }

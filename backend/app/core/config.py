@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     tax_bps: int = Field(500, ge=0, le=10000)
     eval_rate_limit_per_minute: int = Field(120, ge=1)
     llm_provider: str = "disabled"
+    llm_base_url: str = "https://api.openai.com/v1"
     llm_api_key: str = ""
     llm_model: str = ""
 

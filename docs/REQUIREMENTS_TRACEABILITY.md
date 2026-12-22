@@ -1,14 +1,12 @@
 # Requirements traceability
 
-| Requirement | Implementation | Verification |
-|---|---|---|
-| M1 auth/profile/eval token | `app/api/auth.py`, JWT subject identity, Argon2id | API integration tests |
-| M2 commerce | `app/services/commerce.py`, `app/api/commerce.py` | end-to-end API smoke and tests |
-| M3 MCP | `app/mcp/server.py`, official SDK v2 Streamable HTTP | authenticated MCP client smoke command |
-| M4 agent | persisted LangGraph constraint/clarification/search flow and web recommendations | provider-backed mutation flow remains pending |
-| M5 guardrails | centralized `GuardrailService`, availability, pricing, confirmation | unit/adversarial integration tests |
-| M6 evaluations | `evals/run_evals.py`, all 40 intents, actual HTTP calls | results generated only by runner |
-| G1 tool trace | safe readable UI trace | frontend type/build checks |
-| G2 preference memory | normalized tables/profile field | inference UI pending |
-| G3 live tracking | persisted history/simulator | SSE delivery UI pending |
-
+| Requirement | Implementation and verification |
+|---|---|
+| Auth and profile | Demo token, signup, login, and profile API. Browser tests cover signup, login, and saving and reloading preferences. |
+| Commerce | Backend catalog and cart, paise pricing, profile and active-order guardrails, exact checkout preview, high-value approval, and simulated placement. Browser and API tests cover the checkout flow, blocked dishes, explicit budget rejection, stale previews, and expiry. |
+| MCP | Authenticated Streamable HTTP server with 15 tools, including the eight mandatory tools. Verified with the MCP SDK client over local HTTP. |
+| Genie | Persisted LangGraph conversation and SDK dispatch to the registered authenticated MCP handlers. Integration tests cover clarification, add, quantity, swap, removal, preview, and tracking, with typed confirmation routed to explicit checkout. |
+| Guardrails | Backend validates diet, allergens, restaurant availability, city, exact cart total and explicit budget. Cart and profile changes invalidate previews. Tests cover ownership, expiry, replay, high-value approval and constraint changes. |
+| Evaluation | [Official Genie intents](../evals/genie_report.md) use real Genie requests against the seeded catalog. [Earlier commerce-only results](../evals/report.md) remain separate. |
+| Tracking | Orders history and timeline use authenticated SSE, with retry and polling fallback. Browser tests cover status changes and eligible cancellation. |
+| Provider | Configurable Chat Completions-compatible search interpretation. Provider success and failure responses were mocked. The live provider was unavailable in local verification. |

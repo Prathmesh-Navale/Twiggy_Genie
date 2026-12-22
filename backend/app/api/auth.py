@@ -28,6 +28,7 @@ from app.schemas import (
     SignupRequest,
     TokenResponse,
 )
+from app.services.commerce import lock_user
 
 router = APIRouter(prefix="/api", tags=["authentication"])
 eval_requests: dict[str, deque[datetime]] = defaultdict(deque)
@@ -116,6 +117,7 @@ async def me(user: User = Depends(get_current_user), session: AsyncSession = Dep
 
 @router.patch("/auth/me", response_model=ProfileResponse)
 async def update_profile(request: ProfileUpdate, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
+    await lock_user(session, user.id)
     profile = (await session.execute(select(UserProfile).where(UserProfile.user_id == user.id).options(selectinload(UserProfile.addresses)))).scalar_one()
     changes = request.model_dump(exclude_unset=True)
     if "name" in changes:

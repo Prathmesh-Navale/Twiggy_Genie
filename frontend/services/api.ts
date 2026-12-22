@@ -1,18 +1,80 @@
 const API = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000";
 
-export type Cart = { id: string; items: Array<{dish_id:string;dish_name:string;quantity:number;line_total:number}>; subtotal:number; service_fee:number; delivery_fee:number; tax:number; total:number; validation_status:string; warnings:string[] };
-export type ChatResult = { conversation_id:string; message:string; tool_trace:Array<{name:string;duration_ms:number;summary:string}>; recommendations:Array<{id:string;name:string;matching_dishes:Array<{id:string;name:string;price:number;rating:number;eta_minutes:number}>}> };
+export type Diet = "veg" | "nonveg" | "jain" | "eggetarian";
+export type Dish = { id: string; name: string; veg_type: string; jain_friendly: boolean; spice_level: number; allergens: string[]; price: number; prep_minutes: number; eta_minutes: number | null };
+export type Restaurant = { id: string; name: string; city: string; cuisine: string; rating: number; matching_dishes: Dish[] };
+export type Cart = {
+  id: string; version: number;
+  items: { dish_id: string; dish_name: string; quantity: number; line_total: number }[];
+  subtotal: number; service_fee: number; delivery_fee: number; tax: number; total: number;
+  hard_budget: number | null; remaining_budget: number | null; estimated_delivery_minutes: number | null;
+  validation_status: string; warnings: string[];
+};
+export type Preview = { cart: Cart; delivery_address: { address: string; city: string }; confirmation_id: string; expires_at: string; additional_confirmation_required: boolean };
+export type Order = { id: string; status: string; total: number; estimated_delivery_at: string; created_at: string; history: { status: string; changed_at: string }[] };
+export type Profile = { id: string; email: string; name: string; city: string; diet: Diet; allergens: string[]; budget: number | null; address: { address: string } | null };
+export type Constraints = { quantity?: number; hard_budget?: number; request_allergens?: string[]; dietary_preference?: Diet };
+export type ChatResult = {
+  conversation_id: string; message: string; tool_trace: { name: string; duration_ms: number; summary: string }[];
+  recommendations: Restaurant[]; order_id?: string; show_orders?: boolean; preview?: Preview; constraints?: Constraints;
+};
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = typeof window !== "undefined" ? localStorage.getItem("twiggy_token") : null;
-  const response = await fetch(`${API}${path}`, { ...init, headers: { "Content-Type": "application/json", ...(token ? {Authorization:`Bearer ${token}`} : {}), ...init.headers } });
-  if (!response.ok) throw new Error((await response.json()).error?.message ?? "Request failed");
-  return response.json();
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public code?: string) { super(message); }
 }
 
-export async function createDemoSession() {
-  const result = await api<{token:string}>("/api/eval/token", {method:"POST",body:JSON.stringify({diet:"veg",allergens:[],city:"Bengaluru",budget:600})});
-  localStorage.setItem("twiggy_token", result.token);
-  return result.token;
+async function request(path: string, init: RequestInit = {}) {
+  const token = localStorage.getItem("twiggy_token");
+  const headers = new Headers(init.headers);
+  if (init.body) headers.set("Content-Type", "application/json");
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(`${API}${path}`, { ...init, headers });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const detail = Array.isArray(body.detail)
+      ? body.detail.map((issue: { loc: string[]; msg: string }) => `${issue.loc.at(-1)}: ${issue.msg}`).join(", ")
+      : body.detail;
+    throw new ApiError(body.error?.message ?? detail ?? "Request failed", response.status, body.error?.code);
+  }
+  return response;
 }
 
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await request(path, init)).json();
+}
+
+export function send<T>(path: string, method: string, body?: object) {
+  return api<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+}
+
+export function createDemoSession() {
+  return send<{ token: string }>("/api/eval/token", "POST", { diet: "veg", allergens: [], city: "Bengaluru", budget: 600 });
+}
+
+export async function streamOrder(id: string, signal: AbortSignal, onStatus: (order: Order) => void) {
+  const response = await request(`/api/orders/${id}/events`, { signal, headers: { Accept: "text/event-stream" } });
+  const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
+  if (!reader) return;
+  let buffer = "";
+  try {
+    while (!signal.aborted) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      buffer += value;
+      let boundary = buffer.indexOf("\n\n");
+      while (boundary >= 0) {
+        const event = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        if (event.startsWith("event: close")) return;
+        const data = event.split("\n").find(line => line.startsWith("data: "));
+        if (data) onStatus(JSON.parse(data.slice(6)));
+        boundary = buffer.indexOf("\n\n");
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+export const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format;
+export const localTime = (value: string) => new Date(/Z$|[+-]\d\d:\d\d$/.test(value) ? value : value + "Z").toLocaleString();

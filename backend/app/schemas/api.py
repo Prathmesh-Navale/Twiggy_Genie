@@ -73,6 +73,8 @@ class SearchFilters(ApiModel):
     max_price: int | None = Field(None, ge=0)
     min_rating: float | None = Field(None, ge=0, le=5)
     spice_level: int | None = Field(None, ge=0, le=5)
+    max_spice_level: int | None = Field(None, ge=0, le=5)
+    order_quantity: int | None = Field(None, ge=1, le=50)
     max_eta_minutes: int | None = Field(None, ge=1, le=300)
     available_only: bool = True
     limit: int = Field(10, ge=1, le=50)
@@ -84,6 +86,7 @@ class CartAddRequest(ApiModel):
     quantity: int = Field(1, ge=1, le=50)
     hard_budget: int | None = Field(None, ge=0, le=100000)
     request_allergens: list[str] = Field(default_factory=list, max_length=20)
+    dietary_preference: Diet | None = None
 
 
 class CartUpdateRequest(ApiModel):
@@ -104,7 +107,7 @@ class DishResult(ApiModel):
     jain_friendly: bool
     spice_level: int
     allergens: list[str]
-    price: int
+    price: float
     prep_minutes: int
     rating: float
     eta_minutes: int | None = None
@@ -128,8 +131,9 @@ class CartItemResult(ApiModel):
     dish_name: str
     restaurant_id: str
     quantity: int
-    unit_price: int
-    line_total: int
+    unit_price: float
+    spice_level: int
+    line_total: float
     allergens: list[str]
     veg_type: str
 
@@ -138,13 +142,13 @@ class CartResult(ApiModel):
     id: UUID
     version: int
     items: list[CartItemResult]
-    subtotal: int
-    service_fee: int
-    delivery_fee: int
-    tax: int
-    total: int
+    subtotal: float
+    service_fee: float
+    delivery_fee: float
+    tax: float
+    total: float
     hard_budget: int | None
-    remaining_budget: int | None
+    remaining_budget: float | None
     estimated_delivery_minutes: int | None
     validation_status: Literal["valid", "invalid"]
     warnings: list[str]
@@ -161,7 +165,7 @@ class PreviewResult(ApiModel):
 class OrderResult(ApiModel):
     id: UUID
     status: OrderStatus
-    total: int
+    total: float
     estimated_delivery_at: datetime
     created_at: datetime
     history: list[dict[str, Any]]
@@ -178,4 +182,10 @@ class ChatResponse(ApiModel):
     recommendations: list[RestaurantResult] = Field(default_factory=list)
     tool_trace: list[dict[str, Any]] = Field(default_factory=list)
     asks_confirmation: bool = False
+    asks_clarification: bool = False
+    preview: PreviewResult | None = None
+    order_id: UUID | None = None
+    show_orders: bool = False
+    constraints: dict[str, Any] = Field(default_factory=dict)
+    provider_used: str = "deterministic"
 

@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import UTC
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -27,10 +28,13 @@ router = APIRouter(prefix="/api", tags=["commerce"])
 
 
 def order_result(order: Order) -> OrderResult:
+    def utc(value):
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
     return OrderResult(
-        id=order.id, status=order.status, total=order.total_paise // 100,
-        estimated_delivery_at=order.estimated_delivery_at, created_at=order.created_at,
-        history=[{"status": item.status.value, "changed_at": item.changed_at} for item in sorted(order.history, key=lambda x: x.changed_at)],
+        id=order.id, status=order.status, total=commerce.rupees(order.total_paise),
+        estimated_delivery_at=utc(order.estimated_delivery_at), created_at=utc(order.created_at),
+        history=[{"status": item.status.value, "changed_at": utc(item.changed_at)} for item in sorted(order.history, key=lambda x: x.changed_at)],
     )
 
 
@@ -53,13 +57,12 @@ async def menu(restaurant_id: str, max_price: int | None = None, spice_level: in
 
 @router.get("/cart", response_model=CartResult)
 async def view_cart(user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
-    cart = await commerce.get_active_cart(session, user.id)
-    return await commerce.serialize_cart(session, cart, user.id, validate=True)
+    return await commerce.view_cart(session, user.id)
 
 
 @router.post("/cart/items", response_model=CartResult)
 async def add_item(request: CartAddRequest, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)):
-    return await commerce.mutate_cart(session, user.id, request.dish_id, request.quantity, hard_budget_paise=request.hard_budget * 100 if request.hard_budget is not None else None, request_allergens=request.request_allergens)
+    return await commerce.mutate_cart(session, user.id, request.dish_id, request.quantity, hard_budget_paise=request.hard_budget * 100 if request.hard_budget is not None else None, request_allergens=request.request_allergens, dietary_preference=request.dietary_preference)
 
 
 @router.patch("/cart/items/{dish_id}", response_model=CartResult)
@@ -115,6 +118,9 @@ async def order_events(
     request: Request,
     user: User = Depends(get_current_user),
 ):
+    async with SessionLocal() as event_session:
+        await commerce.get_order(event_session, user.id, order_id)
+
     async def stream():
         last_status = None
         while not await request.is_disconnected():

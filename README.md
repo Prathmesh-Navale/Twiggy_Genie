@@ -9,12 +9,12 @@ Twiggy Genie is an AI-native, database-backed food ordering platform with determ
 - Diet/allergen/city/opening-hour/price/ETA filtered discovery.
 - Isolated carts, integer-paise pricing, budgets, previews, placement, tracking, history, and cancellation.
 - Single-use cart-bound confirmation plus a second >₹2,000 stage.
-- Fourteen typed MCP tools, including all eight mandatory names.
+- Fifteen typed MCP tools, including all eight mandatory names.
 - Persistent order history and restart-safe status simulator.
-- Responsive Next.js web app, persisted LangGraph search/clarification, safe tool trace, and authoritative cart.
+- Responsive Next.js web app with Discover, Genie, Preferences, backend cart, two-stage checkout when required, and live Orders with polling fallback.
 - Unit, integration, isolation, injection-fixture, and replay tests.
 
-See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for verified status and honest pending items.
+See [requirements traceability](docs/REQUIREMENTS_TRACEABILITY.md) for implementation and verification details.
 
 ## Local start
 
@@ -27,6 +27,10 @@ Without Docker:
 ```powershell
 python -m pip install -e "backend[dev]"
 $env:PYTHONPATH="backend"
+$env:DATABASE_URL="sqlite+aiosqlite:///./twiggy-local.db"
+$env:BACKEND_URL="http://localhost:8000"
+$env:FRONTEND_URL="http://localhost:3000"
+$env:LLM_PROVIDER="disabled"
 python backend/scripts/seed.py
 uvicorn app.main:app --app-dir backend --reload
 ```
@@ -35,9 +39,16 @@ In another terminal:
 
 ```powershell
 Set-Location frontend
-npm install
+npm ci
+$env:NEXT_PUBLIC_BACKEND_URL="http://localhost:8000"
 npm run dev
 ```
+
+Visit `http://localhost:3000` and use the demo session or create an account under Preferences. Choose an open restaurant in Discover, add a dish, adjust the cart, and select **Review order**. Confirm the total and address in the preview. Above ₹2,000, select **Approve preview and continue** and then **Confirm high-value order**. Orders opens at the new order and displays progress from the simulator. Check the profile city and local restaurant hours if Discover has no available results.
+
+## Optional model provider
+
+Set `LLM_PROVIDER=openai` or `openai-compatible`, `LLM_MODEL`, and `LLM_API_KEY` in your backend environment. `LLM_BASE_URL` defaults to `https://api.openai.com/v1` and can point to another Chat Completions-compatible provider. Genie uses this integration to interpret free-text dish and cuisine searches. Local parsing handles commerce actions and explicit guardrails, and is also the search fallback if the provider fails. Simulated order placement requires the checkout button. [Chat Completions API reference](https://developers.openai.com/api/reference/resources/chat)
 
 ## Evaluation token
 
@@ -71,7 +82,7 @@ Select Streamable HTTP, URL `http://localhost:8000/mcp`, and add the bearer head
 }
 ```
 
-Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, `update_cart_item`, `remove_from_cart`, `clear_cart`, `get_order_history`, `update_order_preferences`, and `confirm_high_value_order`. A confirmation ID establishes integrity, not human consent; clients must obtain explicit consent before `place_order`.
+Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, `update_cart_item`, `remove_from_cart`, `swap_cart_item`, `clear_cart`, `get_order_history`, `update_order_preferences`, and `confirm_high_value_order`. Clients must obtain explicit consent before submitting a confirmation ID to `place_order`.
 
 ## Quality commands
 
@@ -84,16 +95,24 @@ npm run typecheck
 npm run build
 ```
 
-Run all official safety-oriented intents against the real API:
+With the app running locally, verify the authenticated MCP transport and browser journey:
+
+```powershell
+$env:MCP_SMOKE_BACKEND_URL="http://localhost:8000"
+python backend/tests/mcp_smoke.py
+python -m pip install playwright
+python -m playwright install chromium
+python frontend/tests/browser_smoke.py
+```
+
+Run all official intents through the Genie API and its registered MCP tools:
 
 ```powershell
 $env:BACKEND_URL="http://localhost:8000"
-python evals/run_evals.py
+python evals/run_genie_evals.py
 ```
 
-The runner writes `evals/results.json`, `results.csv`, and `report.md`. Token usage/cost is explicitly unavailable when no model provider is configured. No evaluation results are claimed in this README until the runner has actually completed.
-
-Latest local deterministic safety run (40/40 executed): 35 successes, five no-match/task failures, zero observed allergen violations, zero observed dietary violations, and 278.77 ms P50 latency. This is a provider-disabled commerce evaluation, not a claim that the unfinished provider-backed Genie passed full conversational end-to-end evaluation.
+The Genie runner writes [genie_results.json](evals/genie_results.json) and [genie_report.md](evals/genie_report.md). The earlier commerce-only runner and its `results.json`, `results.csv`, and `report.md` remain available separately.
 
 ## Deployment
 
@@ -112,6 +131,5 @@ Deploy `frontend/` to Vercel with `NEXT_PUBLIC_BACKEND_URL`. Deploy the backend 
 
 ## Known limitations
 
-Provider-backed Genie cart mutation/confirmation, SSE tracking UI consumption, external hosted MCP Inspector verification, inferred-preference management, voice, and group orders are not claimed complete. Deterministic LangGraph discovery and clarification are functional. No production URL or public GitHub URL exists from this local-only run.
-
+The local run used deterministic interpretation with no provider credentials. Provider success and error handling were tested with mocked responses. Voice, group orders, and inferred-preference management remain outside this implementation. No hosted verification or deployment was performed for these changes.
 

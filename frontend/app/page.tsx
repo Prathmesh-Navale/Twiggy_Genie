@@ -1,28 +1,251 @@
 "use client";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { api, Cart, ChatResult, createDemoSession } from "@/services/api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { api, ApiError, Cart, ChatResult, Constraints, createDemoSession, Order, Preview, Profile, send } from "@/services/api";
+import { CartPanel } from "./cart";
+import { Account, Preferences } from "./profile";
+import { Discover, DishList } from "./discover";
+import { Orders } from "./orders";
 
-const prompts = ["Spicy veg food under ₹300", "Jain lunch near me", "High protein dinner", "Track my latest order"];
+const screens = ["Ask Genie", "Discover", "Orders", "Preferences"] as const;
+type Screen = typeof screens[number];
+const prompts = ["Spicy veg food under ₹300", "Jain lunch near me", "South Indian under ₹400", "Track my latest order"];
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 export default function Home() {
-  const [message,setMessage]=useState("");
-  const [ready,setReady]=useState(false);
-  const [answer,setAnswer]=useState<ChatResult|null>(null);
-  const [busy,setBusy]=useState(false);
-  useEffect(()=>{(async()=>{if(!localStorage.getItem("twiggy_token")) await createDemoSession();setReady(true)})().catch(()=>setReady(true))},[]);
-  const cart=useQuery({queryKey:["cart",ready],queryFn:()=>api<Cart>("/api/cart"),enabled:ready,retry:false});
-  async function submit(text=message){ if(!text.trim()||busy)return; setMessage(""); setBusy(true); try{setAnswer(await api<ChatResult>("/api/genie/chat",{method:"POST",body:JSON.stringify({message:text})}))}finally{setBusy(false)} }
-  return <main className="shell">
-    <aside className="sidebar"><div className="brand"><div className="brand-mark">✦</div><span>Twiggy Genie</span></div><nav className="nav">
-      <button className="active">✦ <span>Ask Genie</span></button><button>⌕ <span>Discover</span></button><button>▣ <span>Orders</span></button><button>♡ <span>Preferences</span></button>
-    </nav></aside>
-    <section className="main"><header className="topbar"><strong>Good evening — what are you craving?</strong></header><div className="chat">
-      <article className="hero"><span className="pill">Safety checked recommendations</span><h1>Your wish. Your meal.<br/>Handled safely.</h1><p>Tell Genie what you want in plain English or Hinglish. Dietary rules, allergens, budget and delivery time are validated by the commerce engine—not guessed by AI.</p>
-      <div className="suggestions">{prompts.map(p=><button className="suggestion" key={p} onClick={()=>submit(p)}>{p} <span aria-hidden>→</span></button>)}</div></article>
-      {answer&&<section className="trace" aria-live="polite"><strong>{answer.message}</strong>{answer.tool_trace.map(x=><div className="trace-row" key={x.name}><span className="trace-dot"/> {x.name}<small>{x.duration_ms} ms · {x.summary}</small></div>)}{answer.recommendations.slice(0,2).map(r=><div className="suggestion" key={r.id}><strong>{r.name}</strong><div>{r.matching_dishes.slice(0,2).map(d=><p key={d.id}>{d.name} · ₹{d.price} · {d.eta_minutes} min</p>)}</div></div>)}</section>}
-    </div><form className="composer" onSubmit={e=>{e.preventDefault();submit()}}><input aria-label="Ask Genie" placeholder="Try: Bhai ₹250 ke andar spicy veg, peanuts nahi…" value={message} onChange={e=>setMessage(e.target.value)}/><button className="primary" disabled={busy}>{busy?"Checking…":"Ask Genie"}</button></form></section>
-    <aside className="cart"><h2>Your cart</h2>{cart.data?.items.length?<><div>{cart.data.items.map(i=><div className="price-row" key={i.dish_id}><span>{i.quantity}× {i.dish_name}</span><strong>₹{i.line_total}</strong></div>)}</div><hr/><div className="price-row"><span>Total</span><strong>₹{cart.data.total}</strong></div><span className="pill">{cart.data.validation_status}</span></>:<div className="cart-empty"><div className="icon">🛍️</div><h3>Your cart is waiting</h3><p>Ask Genie to find something delicious.</p></div>}</aside>
-  </main>
-}
+  const queryClient = useQueryClient();
+  const [screen, setScreen] = useState<Screen>("Ask Genie");
+  const [token, setToken] = useState("");
+  const [initializing, setInitializing] = useState(true);
+  const [message, setMessage] = useState("");
+  const [turns, setTurns] = useState<{ text: string; answer: ChatResult }[]>([]);
+  const [chatError, setChatError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const [cartError, setCartError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [second, setSecond] = useState(false);
+  const checkoutKey = useRef("");
+  const highValueKey = useRef<string | undefined>(undefined);
+  const [selectedOrder, setSelectedOrder] = useState("");
+  const [cartOpen, setCartOpen] = useState(false);
+  const started = useRef(false);
 
+  function session(next: string) {
+    if (next) localStorage.setItem("twiggy_token", next);
+    else localStorage.removeItem("twiggy_token");
+    queryClient.clear();
+    setToken(next);
+    setTurns([]);
+    setMessage("");
+    setChatError("");
+    setSelectedOrder("");
+    setCartError("");
+    setNotice("");
+    setPreview(null);
+    setSecond(false);
+    setScreen("Ask Genie");
+  }
+
+  const [startError, setStartError] = useState("");
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const existing = localStorage.getItem("twiggy_token");
+    if (existing) {
+      setToken(existing);
+      setInitializing(false);
+    } else {
+      createDemoSession().then(({ token }) => {
+        localStorage.setItem("twiggy_token", token);
+        setToken(token);
+      }).catch(error => setStartError(errorMessage(error))).finally(() => setInitializing(false));
+    }
+  }, []);
+
+  const cart = useQuery({ queryKey: ["cart", token], queryFn: () => api<Cart>("/api/cart"), enabled: !!token, retry: false });
+  const profile = useQuery({ queryKey: ["profile", token], queryFn: () => api<Profile>("/api/auth/me"), enabled: !!token, retry: false });
+  const expired = profile.error instanceof ApiError && profile.error.status === 401;
+  const invalidatePreview = (reason: string) => {
+    setPreview(null);
+    setSecond(false);
+    setNotice(reason);
+  };
+
+  useEffect(() => {
+    if (!preview) return;
+    const deadline = new Date(preview.expires_at).getTime();
+    const timer = setTimeout(() => {
+      setPreview(null);
+      setSecond(false);
+      setNotice("The preview expired. Review a new preview before confirming.");
+    }, Math.max(0, deadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [preview]);
+
+  useEffect(() => {
+    if (preview && cart.data && (preview.cart.id !== cart.data.id || preview.cart.version !== cart.data.version)) {
+      setPreview(null);
+      setSecond(false);
+      setNotice("The cart changed. Review a new preview before confirming.");
+    }
+  }, [preview, cart.data]);
+
+  async function action(run: () => Promise<void>, report = setCartError) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    report("");
+    try { await run(); }
+    catch (error) { report(errorMessage(error)); }
+    finally { pending.current = false; setBusy(false); }
+  }
+
+  function edit(path: string, method: string, body?: object) {
+    void action(async () => {
+      const next = await send<Cart>(path, method, body);
+      queryClient.setQueryData(["cart", token], next);
+      invalidatePreview(preview ? "The cart changed. Review a new preview before confirming." : "");
+    });
+  }
+
+  function showCart() {
+    setCartOpen(true);
+    if (window.matchMedia("(max-width: 760px)").matches) {
+      requestAnimationFrame(() => document.getElementById("cart")?.scrollIntoView());
+    }
+  }
+
+  function add(dish_id: string, constraints?: Constraints) {
+    showCart();
+    edit("/api/cart/items", "POST", { dish_id, quantity: 1, ...constraints });
+  }
+
+  function openOrder(id = "") {
+    setSelectedOrder(id);
+    setCartOpen(false);
+    setScreen("Orders");
+  }
+
+  function acceptPreview(next: Preview) {
+    setNotice("");
+    setSecond(false);
+    checkoutKey.current = crypto.randomUUID();
+    highValueKey.current = undefined;
+    queryClient.setQueryData(["cart", token], next.cart);
+    setPreview(next);
+    showCart();
+  }
+
+  async function confirm() {
+    if (!preview) return;
+    await action(async () => {
+      if (preview.additional_confirmation_required && !second) {
+        setSecond(true);
+        return;
+      }
+      try {
+        if (second && !highValueKey.current) {
+          const extra = await send<{ confirmation_id: string }>(
+            `/api/orders/confirm-high-value?confirmation_id=${encodeURIComponent(preview.confirmation_id)}`, "POST",
+          );
+          highValueKey.current = extra.confirmation_id;
+        }
+        const order = await send<Order>("/api/orders", "POST", {
+          confirmation_id: preview.confirmation_id, idempotency_key: checkoutKey.current,
+          high_value_confirmation_id: highValueKey.current,
+        });
+        invalidatePreview("Simulated order placed.");
+        void queryClient.invalidateQueries({ queryKey: ["cart", token] });
+        void queryClient.invalidateQueries({ queryKey: ["orders", token] });
+        openOrder(order.id);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          invalidatePreview("Review a new preview before confirming.");
+          void cart.refetch();
+        }
+        throw error;
+      }
+    });
+  }
+
+  async function submit(text = message) {
+    if (!text.trim() || busy) return;
+    await action(async () => {
+      const answer = await send<ChatResult>("/api/genie/chat", "POST", {
+        message: text.trim(), conversation_id: turns.at(-1)?.answer.conversation_id,
+      });
+      setMessage("");
+      setTurns(current => [...current, { text, answer }]);
+      if (answer.preview) acceptPreview(answer.preview);
+      else await cart.refetch();
+      if (answer.show_orders) openOrder(answer.order_id);
+    }, setChatError);
+  }
+
+  if (initializing) return <main className="content">Starting Twiggy Genie…</main>;
+  if (!token || expired) return <main className="content account-page">
+    <h1>Twiggy Genie</h1>
+    {(expired || startError) && <p role="status">{expired ? "Your session expired. Sign in or start a new demo." : startError}</p>}
+    <Account onSession={session} />
+  </main>;
+
+  return <main className={`shell ${cartOpen ? "cart-open" : ""}`}>
+    <aside className="sidebar">
+      <div className="sidebar-head">
+        <div className="brand"><div className="brand-mark" aria-hidden>✦</div><span>Twiggy Genie</span></div>
+        <button className="secondary mobile-cart" aria-controls="cart" aria-expanded={cartOpen} onClick={() => {
+          if (cartOpen) setCartOpen(false);
+          else showCart();
+        }}>Cart ({cart.data?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0})</button>
+      </div>
+      <nav className="nav" aria-label="Main navigation">
+        {screens.map(label => <button key={label} className={label === screen ? "active" : ""} aria-current={label === screen ? "page" : undefined} onClick={() => { setScreen(label); setCartOpen(false); window.scrollTo(0, 0); }}>{label}</button>)}
+      </nav>
+    </aside>
+    <section className="main">
+      <header className="topbar"><strong>{screen}</strong></header>
+      {screen === "Ask Genie" && <>
+        <div className="chat">
+          <article className="hero">
+            <h1>What are you craving?</h1>
+            <div className="suggestions">{prompts.map(prompt => <button className="suggestion" key={prompt} disabled={busy} onClick={() => submit(prompt)}>{prompt}</button>)}</div>
+          </article>
+          {turns.map(({ text, answer }, index) => <section className="trace" key={index}>
+            <p className="chat-user">{text}</p><p><strong>{answer.message}</strong></p>
+            {answer.recommendations.map(restaurant => <article className="suggestion" key={restaurant.id}>
+              <h3>{restaurant.name}</h3>
+              <DishList dishes={restaurant.matching_dishes} busy={busy || index !== turns.length - 1} add={id => add(id, answer.constraints)} />
+            </article>)}
+            {!!answer.tool_trace.length && <details><summary>Tool activity</summary>
+              {answer.tool_trace.map((entry, i) => <p className="trace-row" key={i}>{entry.name} · {entry.duration_ms} ms · {entry.summary}</p>)}
+            </details>}
+          </section>)}
+          {chatError && <p className="error" role="alert">{chatError}</p>}
+        </div>
+        <form className="composer" onSubmit={event => { event.preventDefault(); void submit(); }}>
+          <input aria-label="Ask Genie" placeholder="Try spicy veg under ₹300" value={message} maxLength={2000} onChange={event => setMessage(event.target.value)} />
+          <button className="primary" disabled={busy}>{busy ? "Working…" : "Send"}</button>
+        </form>
+      </>}
+      {screen === "Discover" && <Discover token={token} busy={busy} add={add} />}
+      {screen === "Orders" && <Orders token={token} selected={selectedOrder} select={setSelectedOrder} />}
+      {screen === "Preferences" && <section className="content">
+        {profile.data ? <Preferences key={profile.data.id} profile={profile.data} busy={busy} onSaved={next => {
+          queryClient.setQueryData(["profile", token], next);
+          void queryClient.invalidateQueries({ queryKey: ["catalog", token] });
+          void cart.refetch();
+          invalidatePreview(preview ? "Preferences changed. Review a new preview before confirming." : "");
+        }} /> : <p>{profile.error ? errorMessage(profile.error) : "Loading preferences…"}</p>}
+        <button className="secondary" disabled={busy} onClick={() => session("")}>Sign out</button>
+        <Account disabled={busy} onSession={session} />
+      </section>}
+    </section>
+    <CartPanel cart={cart.data} budget={profile.data?.budget} error={cartError || (cart.error ? errorMessage(cart.error) : "")} notice={notice} busy={busy} preview={preview} second={second}
+      change={(dish, quantity) => edit(`/api/cart/items/${dish}`, quantity ? "PATCH" : "DELETE", quantity ? { quantity } : undefined)}
+      clear={() => edit("/api/cart", "DELETE")}
+      review={() => void action(async () => acceptPreview(await send<Preview>("/api/orders/preview", "POST")))}
+      confirm={() => void confirm()} />
+  </main>;
+}
